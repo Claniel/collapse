@@ -185,13 +185,44 @@ test_that("TRA gives the same result for integer and double data", {
 })
 
 test_that("TRA by reference works with integer data", {
-  x <- c(6L, NA, 7L, 1L)
-  g <- c(1L, 1L, 2L, 2L)
-  setTRA(x, c(4L, 2L), "+", g)
-  expect_identical(x, c(10L, NA, 9L, 3L))
-  setTRA(x, c(4L, 0L), "/", g) # Decimals are truncated, and integers cannot be infinite
-  expect_identical(x, c(2L, NA, NA, NA))
-  m <- cbind(c(6L, NA, 7L, 1L))
-  setTRA(m, cbind(c(4L, 2L)), "+", g)
-  expect_identical(m, cbind(c(10L, NA, 9L, 3L)))
+  x <- c(5L, NA, 3L, -4L, 8L, 1L)
+  g <- c(1L, 1L, 2L, 3L, 3L, 2L)
+  m <- cbind(a = x, b = rev(x))
+  toint <- function(x) { # Decimals are truncated, and integers cannot be infinite
+    if(is.list(x)) x[] <- lapply(x, toint) else {
+      x[!is.finite(x)] <- NA
+      storage.mode(x) <- "integer"
+    }
+    x
+  }
+  for(x in list(x, m, qDF(m))) {
+    for(op in c("-", "-+", "+", "*", "/", "%", "%%", "-%%")) {
+      for(rm in c(TRUE, FALSE)) {
+        STATS <- fmax(x, g, na.rm = rm)
+        y <- x + 0L # Copy
+        setTRA(y, STATS, op, g)
+        expect_identical(y, toint(TRA(x, STATS, op, g)))
+        if(op == "-+") next # Requires groups
+        STATS <- fmax(x, na.rm = rm)
+        y <- x + 0L
+        setTRA(y, STATS, op)
+        expect_identical(y, toint(TRA(x, STATS, op)))
+      }
+    }
+  }
+  # Exact results are not truncated to the next lower integer
+  for(op in c("/", "%")) {
+    for(x in list(c(49L, 98L), cbind(c(49L, 98L)), qDF(cbind(c(49L, 98L))))) {
+      res <- if(op == "/") c(1L, 2L) else c(100L, 200L)
+      y <- x + 0L
+      setTRA(y, 49L, op)
+      expect_identical(as.vector(unlist(y)), res)
+      y <- x + 0L
+      setTRA(y, if(is.atomic(x) && is.null(dim(x))) c(49L, 49L) else x[c(1L, 1L), , drop = FALSE], op, 1:2)
+      expect_identical(as.vector(unlist(y)), res)
+    }
+  }
+  x <- c(29L, 71L)
+  fsum(x, c(1, 1), TRA = "%", set = TRUE)
+  expect_identical(x, c(29L, 71L))
 })
